@@ -20,11 +20,12 @@ App de agendamento e portfólio de serviços para salão de beleza, com login (G
 - Dashboards: cliente (meus agendamentos + cancelar), barbeiro (agenda), admin (stats + CRUD serviços/barbeiros + todos agendamentos).
 - Pagamento: Stripe sandbox claimable, checkout inline price_data BRL, status polling + webhook.
 - Seed: admin ocelio.bernardo@gmail.com / Admin@123 + 4 serviços + 3 barbeiros.
-- Testado 100% backend (23 casos) + frontend E2E.
+- **Fase 1 (novas features):**
+  - Perfil do Barbeiro vinculado à conta: admin informa e-mail da conta ao criar/editar barbeiro (link user_id); GET /barbers/me; barbeiro vê só a própria agenda (match user_id OU email).
+  - Avaliações: cliente avalia (1-5 estrelas + comentário) só após 'concluido'; POST/GET /reviews; recalcula rating + review_count do barbeiro; badge "Avaliado ✓"; review_count exibido na landing.
+- Testado 100% backend (23 + 16 casos) + frontend E2E (iteration_1, iteration_2).
 
-## Backlog (P1/P2)
-- Associar conta de usuário "barbeiro" a um perfil de barbeiro (hoje admin cria perfis; vínculo user↔barber pendente).
-- Notificações por e-mail/WhatsApp de confirmação e lembrete.
-- Multi-tenant real (vários salões com painéis separados).
-- Avaliações de clientes pós-atendimento.
+## Backlog (P1/P2) — Fase 2 pendente
+- Lembretes automáticos: e-mail (Resend, gerenciado) + WhatsApp (Twilio, requer credenciais + número aprovado); imediato (confirmação) + agendado (24h antes). PRECISA de playbooks integration_expert + credenciais Twilio.
+- Multi-Salão (multi-tenant): cada salão com dono/admin próprio, barbeiros, serviços e página pública própria (/salao/{slug}). Mudança arquitetural grande (tenant_id em todas coleções).
 - Migrar startup events para lifespan e google_session para httpx async.

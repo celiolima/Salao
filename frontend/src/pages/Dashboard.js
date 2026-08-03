@@ -7,7 +7,7 @@ import { useAuth } from "../context/AuthContext";
 import { Navbar } from "../components/Navbar";
 import { Button } from "../components/ui/button";
 import { Textarea } from "../components/ui/textarea";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../components/ui/dialog";
 import { CalendarDays, Clock, Plus, Scissors, Star } from "lucide-react";
 
 const STATUS_STYLE = {
@@ -113,8 +113,10 @@ export default function Dashboard() {
         <DialogContent className="bg-zinc-950 border-zinc-800">
           <DialogHeader>
             <DialogTitle className="font-serif text-2xl">Avaliar atendimento</DialogTitle>
+            <DialogDescription className="text-zinc-500">
+              {reviewFor?.service?.name} com {reviewFor?.barber?.name}
+            </DialogDescription>
           </DialogHeader>
-          <p className="text-sm text-zinc-500 -mt-2">{reviewFor?.service?.name} com {reviewFor?.barber?.name}</p>
           <div className="flex gap-2 justify-center my-4">
             {[1, 2, 3, 4, 5].map((n) => (
               <button key={n} onClick={() => setRating(n)} data-testid={`star-${n}`} aria-label={`${n} estrelas`}

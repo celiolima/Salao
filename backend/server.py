@@ -484,6 +484,7 @@ async def seed():
         ]
         for b in bars:
             b["barber_id"] = f"bar_{uuid.uuid4().hex[:10]}"
+            b["review_count"] = 0
             b["created_at"] = now_utc().isoformat()
         await db.barbers.insert_many(bars)
 

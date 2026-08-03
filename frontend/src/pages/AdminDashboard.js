@@ -110,7 +110,7 @@ function ServiceManager({ services, reload }) {
       <div className="grid sm:grid-cols-2 gap-3">
         {services.map((s) => (
           <div key={s.service_id} className="border border-zinc-800 rounded-sm p-4 flex items-center gap-3" data-testid={`admin-service-${s.service_id}`}>
-            <img src={s.image} alt="" className="w-12 h-12 object-cover rounded-sm grayscale" />
+            {s.image ? <img src={s.image} alt="" className="w-12 h-12 object-cover rounded-sm grayscale" /> : <div className="w-12 h-12 bg-zinc-900 rounded-sm" />}
             <div className="flex-1"><h4 className="font-serif">{s.name}</h4><span className="font-mono text-xs text-[#D4AF37]">{brl(s.price)} · {s.duration_min}min</span></div>
             <Button size="icon" variant="ghost" onClick={() => openEdit(s)} className="text-zinc-400 hover:text-white"><Pencil className="w-4 h-4" /></Button>
             <Button size="icon" variant="ghost" onClick={() => del(s.service_id)} data-testid={`del-service-${s.service_id}`} className="text-zinc-400 hover:text-red-400"><Trash2 className="w-4 h-4" /></Button>
@@ -164,7 +164,7 @@ function BarberManager({ barbers, reload }) {
       <div className="grid sm:grid-cols-3 gap-3">
         {barbers.map((b) => (
           <div key={b.barber_id} className="border border-zinc-800 rounded-sm overflow-hidden" data-testid={`admin-barber-${b.barber_id}`}>
-            <img src={b.photo} alt="" className="w-full h-32 object-cover" />
+            {b.photo ? <img src={b.photo} alt="" className="w-full h-32 object-cover" /> : <div className="w-full h-32 bg-zinc-900" />}
             <div className="p-3 flex items-center justify-between">
               <div><h4 className="font-serif">{b.name}</h4><span className="font-mono text-xs text-[#D4AF37]">★ {b.rating}</span></div>
               <div className="flex">
