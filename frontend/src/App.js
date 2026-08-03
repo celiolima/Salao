@@ -1,53 +1,57 @@
-import { useEffect } from "react";
-import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import axios from "axios";
-import { HOME } from "@/constants/testIds";
+import "./App.css";
+import React from "react";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { Toaster } from "./components/ui/sonner";
+import { AuthProvider, useAuth } from "./context/AuthContext";
+import Landing from "./pages/Landing";
+import Auth from "./pages/Auth";
+import AuthCallback from "./pages/AuthCallback";
+import Booking from "./pages/Booking";
+import Dashboard from "./pages/Dashboard";
+import BarberDashboard from "./pages/BarberDashboard";
+import AdminDashboard from "./pages/AdminDashboard";
+import PaymentResult from "./pages/PaymentResult";
+import { Scissors } from "lucide-react";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
-
-const Home = () => {
-  const helloWorldApi = async () => {
-    try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
-    }
-  };
-
-  useEffect(() => {
-    helloWorldApi();
-  }, []);
-
-  return (
-    <div>
-      <header className="App-header">
-        <a
-          data-testid={HOME.emergentLink}
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
+function Protected({ children, roles }) {
+  const { user, loading } = useAuth();
+  if (loading) return (
+    <div className="min-h-screen flex items-center justify-center">
+      <Scissors className="w-8 h-8 text-[#D4AF37] animate-spin" />
     </div>
   );
-};
+  if (!user) return <Navigate to="/entrar" replace />;
+  if (roles && !roles.includes(user.role)) return <Navigate to="/painel" replace />;
+  return children;
+}
+
+function AppRouter() {
+  const location = useLocation();
+  if (location.hash?.includes("session_id=")) return <AuthCallback />;
+  return (
+    <Routes>
+      <Route path="/" element={<Landing />} />
+      <Route path="/entrar" element={<Auth />} />
+      <Route path="/agendar" element={<Booking />} />
+      <Route path="/painel" element={<Protected><Dashboard /></Protected>} />
+      <Route path="/barbeiro" element={<Protected roles={["barbeiro", "admin"]}><BarberDashboard /></Protected>} />
+      <Route path="/admin" element={<Protected roles={["admin"]}><AdminDashboard /></Protected>} />
+      <Route path="/payment/success" element={<PaymentResult status="success" />} />
+      <Route path="/payment/cancel" element={<PaymentResult status="cancel" />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
 
 function App() {
   return (
     <div className="App">
+      <div className="grain" />
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
-        </Routes>
+        <AuthProvider>
+          <AppRouter />
+          <Toaster position="top-right" theme="dark" />
+        </AuthProvider>
       </BrowserRouter>
     </div>
   );
