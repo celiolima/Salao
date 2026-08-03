@@ -1,0 +1,169 @@
+{
+  "theme": "Dark Mode Default (Tactical Noir / Premium Luxury)",
+  "description": "A high-end, cinematic web application for a beauty salon/barbershop. It blends the editorial elegance of a luxury brand with the precise, high-density utility of a modern SaaS booking platform.",
+  "typography": {
+    "primary_heading": {
+      "family": "Playfair Display",
+      "type": "serif",
+      "usage": "Main marketing headings (H1, H2), hero sections, and editorial moments.",
+      "weight_strategy": "Use radical contrast. Prefer font-light or font-black. Avoid generic bold.",
+      "letter_spacing": "tracking-tighter for large text"
+    },
+    "ui_body": {
+      "family": "Manrope",
+      "type": "sans-serif",
+      "usage": "Dashboards, body copy, booking flow, calendars, forms.",
+      "weight_strategy": "Clean, highly legible. Regular (400) and Medium (500)."
+    },
+    "accent_mono": {
+      "family": "JetBrains Mono",
+      "type": "monospace",
+      "usage": "Pricing (BRL), time slots, booking reference IDs, admin metrics.",
+      "letter_spacing": "tracking-[0.1em] for small labels (uppercase)"
+    },
+    "scale_hierarchy": {
+      "h1": "text-4xl sm:text-5xl lg:text-6xl tracking-tighter leading-none",
+      "h2": "text-2xl sm:text-3xl lg:text-4xl tracking-tight",
+      "h3": "text-xl sm:text-2xl",
+      "body": "text-base leading-relaxed",
+      "small_labels": "text-xs uppercase tracking-widest font-mono"
+    }
+  },
+  "colors": {
+    "archetype": "Archetype 5: Luxury (Premium, Depth, Mystery) mixed with structural Swiss High-Contrast for Dashboards",
+    "backgrounds": {
+      "base": "#050505",
+      "surface": "#121212",
+      "glass": "rgb(0 0 0 / 0.6)"
+    },
+    "text": {
+      "primary": "#FAFAFA",
+      "secondary": "#A1A1AA",
+      "muted": "#52525B"
+    },
+    "accents": {
+      "brand_primary": "#D4AF37",
+      "brand_hover": "#FBE18D",
+      "destructive": "#7F1D1D",
+      "success": "#14532D"
+    },
+    "borders": {
+      "default": "#27272A",
+      "light": "rgba(255,255,255,0.1)"
+    },
+    "rules": [
+      "No pure #000000 or #808080. Blacks must be warm or deeply cool. Here we use #050505.",
+      "Primary brand color (#D4AF37) is reserved STRICTLY for CTAs (booking buttons, active time slots). Do not use for large backgrounds.",
+      "Must ensure text meets APCA contrast standards. Use text-shadow on text over images if necessary."
+    ]
+  },
+  "visual_enhancers": {
+    "surfaces": [
+      {
+        "name": "Crystal Glass",
+        "usage": "Sticky Navigations, Modals, Dropdowns",
+        "classes": "bg-black/60 backdrop-blur-2xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.5)]"
+      },
+      {
+        "name": "Grid Borders",
+        "usage": "Barber Profiles, Service Catalog, Dashboard Widgets",
+        "classes": "bg-transparent border border-zinc-800 rounded-none md:rounded-sm hover:border-zinc-600 transition-colors"
+      }
+    ],
+    "textures": "Apply a subtle noise/grain SVG overlay fixed at the top level with pointer-events-none and opacity-20 to kill 'digital flatness'.",
+    "radii": "Sharp edges. Max border-radius of 4px (rounded-sm) to evoke the precision of a barber's blade. Avoid large pill shapes except for primary CTA buttons."
+  },
+  "grids_and_layouts": {
+    "spacing_strategy": "Generous Spacing (p-8 to p-24) for marketing sections. Tight High-Density Spacing (gap-4, p-4) for the booking calendar and dashboard.",
+    "marketing_page": {
+      "pattern": "Mode A: The 'Tetris' Bento Grid",
+      "classes": "grid grid-cols-1 md:grid-cols-12 gap-8"
+    },
+    "dashboard": {
+      "pattern": "Mode B: High Density Grid",
+      "classes": "grid grid-cols-1 md:grid-cols-4 gap-4 items-start"
+    }
+  },
+  "components": {
+    "buttons": "Sharp rectangular edges (rounded-sm) or fully pill-shaped (rounded-full) for primary CTAs. Include hover:scale-[1.02] active:scale-[0.98] transition-transform.",
+    "inputs": "Shadcn standard inputs but customized: bg-zinc-900 border-zinc-800 focus:border-brand_primary focus:ring-1 focus:ring-brand_primary.",
+    "calendar": "Shadcn Calendar (react-day-picker). Custom styling required for dates: active/selected states must use brand_primary. Avoid default Vercel aesthetic.",
+    "cards": "Avoid standard floating cards. Use border-collapse logic or flat surfaces with 1px border. No drop shadows on cards, use borders to define edges.",
+    "navigation": "Sticky header with Crystal Glass effect. MUST NOT be transparent without blur. Nav links visible on desktop, hamburger on mobile only.",
+    "toasts": "Use Sonner for all notifications (login success, booking confirmation)."
+  },
+  "motion_and_interactions": {
+    "libraries": "framer-motion for page transitions and micro-interactions.",
+    "hover_states": "All interactive elements must explicitly define hover colors (e.g., hover:bg-zinc-800 hover:text-white).",
+    "lists": "Staggered entrance animations for service catalog and time slots using framer-motion variants.",
+    "booking_flow": "Smooth step transitions (Service -> Barber -> Date/Time -> Checkout). No jarring page reloads."
+  },
+  "accessibility": {
+    "focus_states": "focus-visible:ring-2 focus-visible:ring-brand_primary outline-none.",
+    "contrast": "Minimum 4.5:1 for normal text.",
+    "aria": "Include aria-labels for all icon buttons (e.g., social logins, calendar next/prev).",
+    "motion": "Respect prefers-reduced-motion media query for framer-motion animations."
+  },
+  "media": {
+    "images": {
+      "overlay": "Always use bg-black/50 or bg-gradient-to-t from-black/80 to-black/20 over hero images to ensure text legibility.",
+      "sizing": "Use max-h-[80vh] object-cover on mobile for hero to prevent endless scrolling."
+    },
+    "icons": {
+      "library": "lucide-react (default) or @phosphor-icons/react (Duotone weight for luxury feel)",
+      "usage": "Use consistently sized icons (w-5 h-5 standard, w-4 h-4 for inline text)."
+    }
+  },
+  "image_urls": [
+    {
+      "category": "Hero Background",
+      "url": "https://images.pexels.com/photos/17027433/pexels-photo-17027433.jpeg",
+      "description": "A dark, moody barber shop interior with glowing neon signs at night."
+    },
+    {
+      "category": "Barber Action/Service Showcase",
+      "url": "https://images.unsplash.com/photo-1647140655214-e4a2d914971f",
+      "description": "A man cutting another man's hair with a pair of scissors (close up portrait)."
+    },
+    {
+      "category": "Barber Profile/Tattoo Vibe",
+      "url": "https://images.pexels.com/photos/2174112/pexels-photo-2174112.jpeg",
+      "description": "Man with tattoos sitting in a barber chair, thoughtful expression."
+    },
+    {
+      "category": "Tools / Abstract Details",
+      "url": "https://images.unsplash.com/photo-1613754773306-532ec48b0de5",
+      "description": "Person holding black and silver hand tool / close up of hair salon tools."
+    }
+  ],
+  "3d_libraries_and_creative_components": {
+    "recommendation": "TSParticles for subtle ambient dust/particles in the hero section to give it a cinematic, 'floating hair/dust in the light' vibe.",
+    "usage": "Keep opacity very low (10-15%). Do not distract from the primary Booking CTA."
+  },
+  "instructions_to_main_agent": [
+    "Language is Portuguese (BRL). All UI text, dates, and currency formatting must reflect this (e.g., R$ 50,00, Segunda-feira).",
+    "Integrate Shadcn components (Calendar, Dialog, Select, Form) strictly customizing their default styles to match the 'Tactical Noir' theme.",
+    "Implement Google OAuth and Email/Password login flows cleanly, wrapped in a Crystal Glass modal or a dedicated minimal route.",
+    "Stripe integration should be seamless. Use Stripe Elements or Checkout with dark mode styling enabled.",
+    "The Booking Flow is the core feature: implement a 2-column or wizard layout where users select Service -> Barber -> Date/Time -> Pay.",
+    "Add 'data-testid' to all interactive elements for robust testing."
+  ],
+  "UNIVERSAL_GUIDELINES_FOR_MAIN_AGENT": [
+    "You tend to converge toward generic, 'on distribution' outputs. In frontend design, this creates what users call the 'AI slop' aesthetic. Avoid this: make creative, distinctive frontends that surprise and delight.",
+    "Dark colors look good when used independently without gradients. DO NOT use dark colors as gradients.",
+    "Don't make generic centered layouts, simplistic gradients, and uniform styling.",
+    "Create depth through layered design elements with z-index hierarchy.",
+    "Use glass-morphism effects with backdrop filters (12-24px blur) for sticky navs and dialogs.",
+    "You MUST NOT apply universal transition (e.g., 'transition: all'). This breaks transforms. Always add transitions for specific properties.",
+    "You MUST NOT center align the app container, i.e., do not add '.App { text-align: center; }'. This disrupts reading flow.",
+    "Always use modern button styles (sharp or pill) with interaction animations & color relevant to the app style.",
+    "NEVER use AI assistant Emoji characters like 🤖🧠💭💡🔮🎯 etc for icons.",
+    "Every interaction needs micro-animations - hover states, transitions, parallax effects, and entrance animations. Static = dead.",
+    "Use 2-3x more spacing than feels comfortable. Cramped designs look cheap.",
+    "Subtle grain textures, noise overlays, custom cursors, selection states, and loading animations: separates good from extraordinary.",
+    "Main agent relies on these image URLs. Missing categories (especially sponsor logos) = main agent will use placeholder text which is FORBIDDEN.",
+    "Prioritize using pre-existing components from src/components/ui when applicable.",
+    "Use 'sonner' for toasts. Sonner component is located in /app/src/components/ui/sonner.tsx.",
+    "All interactive and key informational elements MUST include a 'data-testid' attribute (e.g., data-testid='booking-submit-button')."
+  ]
+}
