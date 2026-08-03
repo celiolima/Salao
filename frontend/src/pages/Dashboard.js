@@ -6,7 +6,9 @@ import api, { brl } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { Navbar } from "../components/Navbar";
 import { Button } from "../components/ui/button";
-import { CalendarDays, Clock, Plus, Scissors } from "lucide-react";
+import { Textarea } from "../components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../components/ui/dialog";
+import { CalendarDays, Clock, Plus, Scissors, Star } from "lucide-react";
 
 const STATUS_STYLE = {
   pendente: "text-amber-400 border-amber-400/40",
@@ -20,6 +22,10 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const [appts, setAppts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [reviewFor, setReviewFor] = useState(null);
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState("");
+  const [savingReview, setSavingReview] = useState(false);
 
   const load = () => api.get("/appointments").then((r) => setAppts(r.data)).finally(() => setLoading(false));
   useEffect(() => { load(); }, []);
@@ -27,6 +33,18 @@ export default function Dashboard() {
   const cancel = async (id) => {
     try { await api.patch(`/appointments/${id}`, { status: "cancelado" }); toast.success("Agendamento cancelado"); load(); }
     catch { toast.error("Erro ao cancelar"); }
+  };
+
+  const openReview = (a) => { setReviewFor(a); setRating(5); setComment(""); };
+
+  const submitReview = async () => {
+    setSavingReview(true);
+    try {
+      await api.post("/reviews", { appointment_id: reviewFor.appointment_id, rating, comment });
+      toast.success("Avaliação enviada. Obrigado!");
+      setReviewFor(null); load();
+    } catch (err) { toast.error(err.response?.data?.detail || "Erro ao avaliar"); }
+    setSavingReview(false);
   };
 
   return (
@@ -76,11 +94,43 @@ export default function Dashboard() {
                   <Button variant="ghost" size="sm" onClick={() => cancel(a.appointment_id)} data-testid={`cancel-${a.appointment_id}`}
                     className="text-zinc-500 hover:text-red-400 hover:bg-zinc-900">Cancelar</Button>
                 )}
+                {a.status === "concluido" && !a.reviewed && (
+                  <Button size="sm" onClick={() => openReview(a)} data-testid={`review-${a.appointment_id}`}
+                    className="rounded-full bg-[#D4AF37] text-black hover:bg-[#FBE18D] font-semibold">
+                    <Star className="w-4 h-4 mr-1" /> Avaliar
+                  </Button>
+                )}
+                {a.status === "concluido" && a.reviewed && (
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-emerald-400">Avaliado ✓</span>
+                )}
               </motion.div>
             ))}
           </div>
         )}
       </div>
+
+      <Dialog open={!!reviewFor} onOpenChange={(o) => !o && setReviewFor(null)}>
+        <DialogContent className="bg-zinc-950 border-zinc-800">
+          <DialogHeader>
+            <DialogTitle className="font-serif text-2xl">Avaliar atendimento</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-zinc-500 -mt-2">{reviewFor?.service?.name} com {reviewFor?.barber?.name}</p>
+          <div className="flex gap-2 justify-center my-4">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button key={n} onClick={() => setRating(n)} data-testid={`star-${n}`} aria-label={`${n} estrelas`}
+                className="transition-transform hover:scale-110">
+                <Star className={`w-8 h-8 ${n <= rating ? "fill-[#D4AF37] text-[#D4AF37]" : "text-zinc-700"}`} />
+              </button>
+            ))}
+          </div>
+          <Textarea value={comment} onChange={(e) => setComment(e.target.value)} data-testid="review-comment"
+            placeholder="Conte como foi seu atendimento (opcional)" className="bg-zinc-900 border-zinc-800" />
+          <Button onClick={submitReview} disabled={savingReview} data-testid="submit-review-btn"
+            className="w-full mt-2 rounded-full bg-[#D4AF37] text-black hover:bg-[#FBE18D] font-semibold">
+            {savingReview ? "Enviando..." : "Enviar avaliação"}
+          </Button>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

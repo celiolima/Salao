@@ -104,6 +104,7 @@ export default function Landing() {
                   <div className="flex items-center gap-1 mb-2">
                     <Star className="w-4 h-4 fill-[#D4AF37] text-[#D4AF37]" />
                     <span className="font-mono text-sm">{b.rating}</span>
+                    {b.review_count > 0 && <span className="font-mono text-xs text-zinc-400">({b.review_count})</span>}
                   </div>
                   <h3 className="font-serif text-2xl">{b.name}</h3>
                   <p className="text-zinc-400 text-sm mt-1">{b.bio}</p>

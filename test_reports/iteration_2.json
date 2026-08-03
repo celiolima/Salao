@@ -1,0 +1,36 @@
+{
+  "summary": "Phase 2 testing (Perfil do Barbeiro + Avaliações). 16 new pytest cases in /app/backend/tests/test_barber_profile_reviews.py — 100% pass (0.66s). Playwright E2E confirmed: (a) admin barber form has data-testid=bar-email (visible label 'E-mail da conta do barbeiro'); (b) POST /barbers with email auto-links user_id (verified user_f626... returned); (c) GET /api/barbers/me returns own profile without colliding with /api/barbers/{id}; (d) barbeiro user logged into /barbeiro sees only their own appointments (via user_id OR email match); (e) cliente cannot POST /reviews on non-concluido appts (400); (f) after admin marks appt concluido, review-{id} button appears on /painel, opens dialog with star-1..5 buttons + review-comment textarea + submit-review-btn, and after submit 'Avaliado ✓' badge shows and the review button is hidden; (g) duplicate POST /reviews returns 400; (h) another cliente gets 403 when reviewing someone else's appt; (i) rating recomputed on barber (verified via GET /barbers/{id} showing rating=4.0 and review_count=1 after a 4-star review; also confirmed rating capped 1..5 when rating=99 stored as 5); (j) enrich() adds 'reviewed' flag to appointment payload used by frontend to toggle Avaliar / Avaliado.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Dashboard review dialog", "issues": ["Radix Dialog console warning: 'Missing Description or aria-describedby' — add DialogDescription for accessibility"]},
+      {"screen": "Barber cards (AdminDashboard)", "issues": ["Console error 'An empty string was passed to src attribute' — <img src={photo || null}> when barber.photo is empty; use conditional render or null"]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_barber_profile_reviews.py",
+    "/app/test_reports/pytest/phase2_results.xml"
+  ],
+  "action_items": [
+    "Add DialogDescription to review dialog to suppress Radix a11y warning",
+    "Guard <img src> for empty barber.photo in AdminDashboard/Landing (avoid empty-string src re-download bug)"
+  ],
+  "critical_code_review_comments": [
+    "server.py: recompute_rating never resets rating/review_count when the last review is deleted (there is no delete-review endpoint yet, so latent — but if deletion is added later, avg won't drop to seed default).",
+    "server.py: seed sets initial barber rating (4.9/4.8/5.0) but never seeds review_count → GET /api/barbers/{id} returns rating without review_count on unrated barbers (Landing must handle missing review_count).",
+    "server.py: reviews are not soft-deleted or editable; consider allowing edit within N minutes (product decision).",
+    "Dashboard.js: submitReview does not disable the button after opening the dialog on network delays until state flips — minor UX; not blocking."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_barber_profile_reviews.py"
+  ],
+  "success_rate": {"backend": "100% (16/16 new + 23/23 regression)", "frontend": "100% (all new-feature flows verified)"},
+  "test_credentials": "Admin: ocelio.bernardo@gmail.com / Admin@123. Test users are TEST_ prefixed and auto-created per run.",
+  "seed_data_creation": "Test creates ephemeral TEST_ clientes, TEST_ barbeiros, TEST_ linked barber. Linked test barber deleted in E2E cleanup; test appointments/reviews remain in DB (concluido + rated) but do not affect production data since barber_id was ephemeral or seed barbers with real ratings recompute correctly.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Run: `pytest /app/backend/tests/test_barber_profile_reviews.py -v` (uses -n 2 loadscope from pytest.ini). All review-flow tests are inside TestFlow class to share state via pytest module attributes (loadscope keeps class on single worker). To reproduce E2E: register cliente + barbeiro via /api/auth/register, admin POST /barbers with barbeiro's email → verify user_id linked; create appointment as cliente; admin PATCH status=concluido; then /painel shows Avaliar for that appt.",
+  "rca of the issue": "No new bugs. Prior review_count seed gap noted."
+}

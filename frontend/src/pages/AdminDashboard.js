@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { DollarSign, CalendarCheck, Scissors, Users, Plus, Trash2, Pencil } from "lucide-react";
 
 const emptyService = { name: "", description: "", price: "", duration_min: 30, category: "Geral", image: "" };
-const emptyBarber = { name: "", bio: "", specialties: "", photo: "", rating: 5, work_start: "09:00", work_end: "18:00" };
+const emptyBarber = { name: "", bio: "", specialties: "", photo: "", email: "", rating: 5, work_start: "09:00", work_end: "18:00" };
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState(null);
@@ -182,6 +182,7 @@ function BarberManager({ barbers, reload }) {
             <Field label="Nome"><Input value={form.name} onChange={set("name")} data-testid="bar-name" className="bg-zinc-900 border-zinc-800" /></Field>
             <Field label="Bio"><Textarea value={form.bio} onChange={set("bio")} className="bg-zinc-900 border-zinc-800" /></Field>
             <Field label="Especialidades (vírgula)"><Input value={form.specialties} onChange={set("specialties")} className="bg-zinc-900 border-zinc-800" /></Field>
+            <Field label="E-mail da conta do barbeiro (vincula o login à agenda)"><Input value={form.email} onChange={set("email")} data-testid="bar-email" placeholder="barbeiro@email.com" className="bg-zinc-900 border-zinc-800" /></Field>
             <Field label="URL da foto"><Input value={form.photo} onChange={set("photo")} className="bg-zinc-900 border-zinc-800" /></Field>
             <div className="grid grid-cols-3 gap-3">
               <Field label="Nota"><Input type="number" step="0.1" value={form.rating} onChange={set("rating")} className="bg-zinc-900 border-zinc-800" /></Field>

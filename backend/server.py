@@ -88,9 +88,15 @@ class BarberReq(BaseModel):
     specialties: List[str] = []
     photo: str = ""
     rating: float = 5.0
+    email: str = ""
     work_start: str = "09:00"
     work_end: str = "18:00"
     work_days: List[int] = [1, 2, 3, 4, 5, 6]
+
+class ReviewReq(BaseModel):
+    appointment_id: str
+    rating: int
+    comment: str = ""
 
 class AppointmentReq(BaseModel):
     service_id: str
@@ -184,6 +190,19 @@ async def delete_service(service_id: str, user=Depends(require_role("admin"))):
 async def list_barbers():
     return await db.barbers.find({}, {"_id": 0}).to_list(500)
 
+async def link_barber_user(doc):
+    email = (doc.get("email") or "").lower()
+    doc["email"] = email
+    if email:
+        u = await db.users.find_one({"email": email}, {"_id": 0})
+        doc["user_id"] = u["user_id"] if u else None
+    return doc
+
+@api.get("/barbers/me")
+async def barber_me(user=Depends(require_role("barbeiro", "admin"))):
+    b = await db.barbers.find_one({"$or": [{"user_id": user["user_id"]}, {"email": user["email"]}]}, {"_id": 0})
+    return b or {}
+
 @api.get("/barbers/{barber_id}")
 async def get_barber(barber_id: str):
     b = await db.barbers.find_one({"barber_id": barber_id}, {"_id": 0})
@@ -193,15 +212,17 @@ async def get_barber(barber_id: str):
 
 @api.post("/barbers")
 async def create_barber(req: BarberReq, user=Depends(require_role("admin"))):
-    doc = req.model_dump()
+    doc = await link_barber_user(req.model_dump())
     doc["barber_id"] = f"bar_{uuid.uuid4().hex[:10]}"
+    doc["review_count"] = 0
     doc["created_at"] = now_utc().isoformat()
     await db.barbers.insert_one(doc)
     return {k: v for k, v in doc.items() if k != "_id"}
 
 @api.put("/barbers/{barber_id}")
 async def update_barber(barber_id: str, req: BarberReq, user=Depends(require_role("admin"))):
-    res = await db.barbers.update_one({"barber_id": barber_id}, {"$set": req.model_dump()})
+    payload = await link_barber_user(req.model_dump())
+    res = await db.barbers.update_one({"barber_id": barber_id}, {"$set": payload})
     if res.matched_count == 0:
         raise HTTPException(404, "Barbeiro não encontrado")
     return await db.barbers.find_one({"barber_id": barber_id}, {"_id": 0})
@@ -273,6 +294,7 @@ async def occupied_intervals(barber_id: str, date: str):
 async def enrich(appt):
     appt["service"] = await db.services.find_one({"service_id": appt["service_id"]}, {"_id": 0})
     appt["barber"] = await db.barbers.find_one({"barber_id": appt["barber_id"]}, {"_id": 0})
+    appt["reviewed"] = bool(await db.reviews.find_one({"appointment_id": appt["appointment_id"]}))
     return appt
 
 @api.post("/appointments")
@@ -302,7 +324,7 @@ async def my_appointments(user=Depends(get_current_user)):
     if user["role"] == "admin":
         appts = await db.appointments.find({}, {"_id": 0}).sort("date", -1).to_list(500)
     elif user["role"] == "barbeiro":
-        barber = await db.barbers.find_one({"user_id": user["user_id"]}, {"_id": 0})
+        barber = await db.barbers.find_one({"$or": [{"user_id": user["user_id"]}, {"email": user["email"]}]}, {"_id": 0})
         bid = barber["barber_id"] if barber else "__none__"
         appts = await db.appointments.find({"barber_id": bid}, {"_id": 0}).sort("date", -1).to_list(500)
     else:
@@ -319,6 +341,37 @@ async def update_status(appointment_id: str, req: StatusUpdate, user=Depends(get
             raise HTTPException(403, "Permissão negada")
     await db.appointments.update_one({"appointment_id": appointment_id}, {"$set": {"status": req.status}})
     return {"ok": True}
+
+
+async def recompute_rating(barber_id: str):
+    revs = await db.reviews.find({"barber_id": barber_id}, {"_id": 0, "rating": 1}).to_list(1000)
+    if revs:
+        avg = round(sum(r["rating"] for r in revs) / len(revs), 1)
+        await db.barbers.update_one({"barber_id": barber_id}, {"$set": {"rating": avg, "review_count": len(revs)}})
+
+@api.post("/reviews")
+async def create_review(req: ReviewReq, user=Depends(get_current_user)):
+    appt = await db.appointments.find_one({"appointment_id": req.appointment_id}, {"_id": 0})
+    if not appt:
+        raise HTTPException(404, "Agendamento não encontrado")
+    if appt["user_id"] != user["user_id"]:
+        raise HTTPException(403, "Permissão negada")
+    if appt.get("status") != "concluido":
+        raise HTTPException(400, "Só é possível avaliar atendimentos concluídos")
+    if await db.reviews.find_one({"appointment_id": req.appointment_id}):
+        raise HTTPException(400, "Você já avaliou este atendimento")
+    rating = max(1, min(5, req.rating))
+    doc = {"review_id": f"rev_{uuid.uuid4().hex[:10]}", "appointment_id": req.appointment_id,
+           "barber_id": appt["barber_id"], "user_id": user["user_id"], "user_name": user["name"],
+           "rating": rating, "comment": req.comment, "created_at": now_utc().isoformat()}
+    await db.reviews.insert_one(doc)
+    await recompute_rating(appt["barber_id"])
+    return {k: v for k, v in doc.items() if k != "_id"}
+
+@api.get("/reviews")
+async def list_reviews(barber_id: Optional[str] = None):
+    q = {"barber_id": barber_id} if barber_id else {}
+    return await db.reviews.find(q, {"_id": 0}).sort("created_at", -1).to_list(500)
 
 
 @api.post("/payments/checkout")
