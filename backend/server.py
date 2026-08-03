@@ -241,11 +241,33 @@ async def availability(barber_id: str, date: str, service_id: Optional[str] = No
     if weekday not in barber.get("work_days", [1, 2, 3, 4, 5, 6]):
         return {"slots": []}
     all_slots = gen_slots(barber.get("work_start", "09:00"), barber.get("work_end", "18:00"), step)
+    busy = await occupied_intervals(barber_id, date)
+
+    def to_min(t):
+        h, m = map(int, t.split(":"))
+        return h * 60 + m
+
+    free = []
+    for s in all_slots:
+        start = to_min(s)
+        end = start + step
+        if not any(start < b_end and end > b_start for b_start, b_end in busy):
+            free.append(s)
+    return {"slots": free}
+
+
+async def occupied_intervals(barber_id: str, date: str):
     taken = await db.appointments.find(
         {"barber_id": barber_id, "date": date, "status": {"$in": ["confirmado", "pendente"]}},
-        {"_id": 0, "time": 1}).to_list(500)
-    taken_set = {t["time"] for t in taken}
-    return {"slots": [s for s in all_slots if s not in taken_set]}
+        {"_id": 0, "time": 1, "service_id": 1}).to_list(500)
+    intervals = []
+    for t in taken:
+        svc = await db.services.find_one({"service_id": t["service_id"]}, {"_id": 0, "duration_min": 1})
+        dur = svc.get("duration_min", 30) if svc else 30
+        h, m = map(int, t["time"].split(":"))
+        start = h * 60 + m
+        intervals.append((start, start + dur))
+    return intervals
 
 
 async def enrich(appt):
@@ -259,9 +281,11 @@ async def create_appointment(req: AppointmentReq, user=Depends(get_current_user)
     bar = await db.barbers.find_one({"barber_id": req.barber_id}, {"_id": 0})
     if not svc or not bar:
         raise HTTPException(404, "Serviço ou barbeiro inválido")
-    clash = await db.appointments.find_one({"barber_id": req.barber_id, "date": req.date,
-        "time": req.time, "status": {"$in": ["confirmado", "pendente"]}})
-    if clash:
+    h, m = map(int, req.time.split(":"))
+    start = h * 60 + m
+    end = start + svc.get("duration_min", 30)
+    busy = await occupied_intervals(req.barber_id, req.date)
+    if any(start < b_end and end > b_start for b_start, b_end in busy):
         raise HTTPException(400, "Horário já reservado")
     doc = {"appointment_id": f"apt_{uuid.uuid4().hex[:10]}",
            "user_id": user["user_id"], "user_name": user["name"],
@@ -287,11 +311,13 @@ async def my_appointments(user=Depends(get_current_user)):
 
 @api.patch("/appointments/{appointment_id}")
 async def update_status(appointment_id: str, req: StatusUpdate, user=Depends(get_current_user)):
-    if user["role"] == "cliente" and req.status != "cancelado":
-        raise HTTPException(403, "Permissão negada")
-    res = await db.appointments.update_one({"appointment_id": appointment_id}, {"$set": {"status": req.status}})
-    if res.matched_count == 0:
+    appt = await db.appointments.find_one({"appointment_id": appointment_id}, {"_id": 0})
+    if not appt:
         raise HTTPException(404, "Agendamento não encontrado")
+    if user["role"] == "cliente":
+        if appt["user_id"] != user["user_id"] or req.status != "cancelado":
+            raise HTTPException(403, "Permissão negada")
+    await db.appointments.update_one({"appointment_id": appointment_id}, {"$set": {"status": req.status}})
     return {"ok": True}
 
 
