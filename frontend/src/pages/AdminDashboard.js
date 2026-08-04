@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import api, { brl } from "../lib/api";
+import { useAuth } from "../context/AuthContext";
 import { Navbar } from "../components/Navbar";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -9,24 +10,28 @@ import { Label } from "../components/ui/label";
 import { Textarea } from "../components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "../components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "../components/ui/dialog";
-import { DollarSign, CalendarCheck, Scissors, Users, Plus, Trash2, Pencil } from "lucide-react";
+import { DollarSign, CalendarCheck, Scissors, Users, Plus, Trash2, Pencil, ExternalLink } from "lucide-react";
 
 const emptyService = { name: "", description: "", price: "", duration_min: 30, category: "Geral", image: "" };
 const emptyBarber = { name: "", bio: "", specialties: "", photo: "", email: "", rating: 5, work_start: "09:00", work_end: "18:00" };
 
 export default function AdminDashboard() {
+  const { user } = useAuth();
+  const salonId = user?.salon_id;
   const [stats, setStats] = useState(null);
   const [services, setServices] = useState([]);
   const [barbers, setBarbers] = useState([]);
   const [appts, setAppts] = useState([]);
+  const [salon, setSalon] = useState(null);
 
   const load = () => {
     api.get("/admin/stats").then((r) => setStats(r.data));
-    api.get("/services").then((r) => setServices(r.data));
-    api.get("/barbers").then((r) => setBarbers(r.data));
+    api.get("/services", { params: { salon_id: salonId } }).then((r) => setServices(r.data));
+    api.get("/barbers", { params: { salon_id: salonId } }).then((r) => setBarbers(r.data));
     api.get("/appointments").then((r) => setAppts(r.data));
+    if (user?.salon_slug) api.get(`/salons/${user.salon_slug}`).then((r) => setSalon(r.data)).catch(() => {});
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => { if (salonId) load(); }, [salonId]);
 
   const statCards = stats ? [
     { label: "Receita", value: brl(stats.revenue), icon: DollarSign },
@@ -39,8 +44,18 @@ export default function AdminDashboard() {
     <div className="min-h-screen bg-[#050505]">
       <Navbar />
       <div className="max-w-6xl mx-auto px-5 sm:px-8 pt-28 pb-20">
-        <p className="font-mono text-xs uppercase tracking-[0.3em] text-[#D4AF37] mb-2">Administração</p>
-        <h1 className="font-serif text-4xl tracking-tight mb-10">Painel do Salão</h1>
+        <div className="flex items-center justify-between mb-10 flex-wrap gap-4">
+          <div>
+            <p className="font-mono text-xs uppercase tracking-[0.3em] text-[#D4AF37] mb-2">Administração</p>
+            <h1 className="font-serif text-4xl tracking-tight">{salon?.name || "Painel do Salão"}</h1>
+          </div>
+          {salon?.slug && (
+            <a href={`/salao/${salon.slug}`} target="_blank" rel="noreferrer" data-testid="admin-view-public"
+              className="text-sm text-[#D4AF37] hover:underline flex items-center gap-1">
+              Ver página pública <ExternalLink className="w-4 h-4" />
+            </a>
+          )}
+        </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-12">
           {statCards.map((c, i) => (
@@ -58,6 +73,7 @@ export default function AdminDashboard() {
             <TabsTrigger value="services" data-testid="tab-services">Serviços</TabsTrigger>
             <TabsTrigger value="barbers" data-testid="tab-barbers">Barbeiros</TabsTrigger>
             <TabsTrigger value="appts" data-testid="tab-appts">Agendamentos</TabsTrigger>
+            <TabsTrigger value="salon" data-testid="tab-salon">Meu Salão</TabsTrigger>
           </TabsList>
 
           <TabsContent value="services" className="mt-6">
@@ -193,6 +209,39 @@ function BarberManager({ barbers, reload }) {
           </div>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+function SalonManager({ salon, reload }) {
+  const [form, setForm] = useState({ name: "", description: "", logo: "", cover: "", phone: "", address: "" });
+  const [saving, setSaving] = useState(false);
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  useEffect(() => {
+    if (salon) setForm({ name: salon.name || "", description: salon.description || "", logo: salon.logo || "",
+      cover: salon.cover || "", phone: salon.phone || "", address: salon.address || "" });
+  }, [salon]);
+
+  const save = async () => {
+    setSaving(true);
+    try { await api.put("/salons", form); toast.success("Salão atualizado"); reload(); }
+    catch { toast.error("Erro ao salvar"); }
+    setSaving(false);
+  };
+
+  return (
+    <div className="max-w-xl space-y-3">
+      <Field label="Nome do salão"><Input value={form.name} onChange={set("name")} data-testid="salon-name" className="bg-zinc-900 border-zinc-800" /></Field>
+      <Field label="Descrição"><Textarea value={form.description} onChange={set("description")} className="bg-zinc-900 border-zinc-800" /></Field>
+      <Field label="URL da imagem de capa"><Input value={form.cover} onChange={set("cover")} data-testid="salon-cover" className="bg-zinc-900 border-zinc-800" /></Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Telefone"><Input value={form.phone} onChange={set("phone")} className="bg-zinc-900 border-zinc-800" /></Field>
+        <Field label="Endereço"><Input value={form.address} onChange={set("address")} className="bg-zinc-900 border-zinc-800" /></Field>
+      </div>
+      <Button onClick={save} disabled={saving} data-testid="save-salon-btn" className="rounded-full bg-[#D4AF37] text-black hover:bg-[#FBE18D] font-semibold">
+        {saving ? "Salvando..." : "Salvar alterações"}
+      </Button>
     </div>
   );
 }

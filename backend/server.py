@@ -2,7 +2,7 @@ from fastapi import FastAPI, APIRouter, HTTPException, Depends, Request, Header
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
-import os, logging, uuid, jwt, requests
+import os, logging, uuid, jwt, requests, httpx, asyncio, re
 from pathlib import Path
 from pydantic import BaseModel, Field, EmailStr
 from typing import List, Optional
@@ -30,6 +30,123 @@ api = APIRouter(prefix="/api")
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("salao")
+
+EMAIL_BASE_URL = "https://integrations.emergentagent.com"
+EMAIL_KEY = os.environ.get("EMERGENT_EMAIL_KEY", "")
+EMAIL_FROM_NAME = os.environ.get("EMAIL_FROM_NAME", "SalãoNoir")
+TWILIO_SID = os.environ.get("TWILIO_ACCOUNT_SID", "")
+TWILIO_TOKEN = os.environ.get("TWILIO_AUTH_TOKEN", "")
+TWILIO_WHATSAPP_FROM = os.environ.get("TWILIO_WHATSAPP_FROM", "")
+
+
+def slugify(name):
+    s = re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")
+    return s or "salao"
+
+async def unique_slug(name):
+    base = slugify(name)
+    slug, i = base, 2
+    while await db.salons.find_one({"slug": slug}):
+        slug = f"{base}-{i}"; i += 1
+    return slug
+
+async def send_email(to, subject, html):
+    if not EMAIL_KEY:
+        return
+    try:
+        async with httpx.AsyncClient(timeout=30) as c:
+            r = await c.post(f"{EMAIL_BASE_URL}/api/v1/email/send",
+                headers={"X-Email-Key": EMAIL_KEY},
+                json={"to": [to], "subject": subject, "html": html, "from_name": EMAIL_FROM_NAME})
+        r.raise_for_status()
+    except Exception as e:
+        logger.error(f"email fail: {e}")
+
+async def send_whatsapp(to_phone, body):
+    if not (TWILIO_SID and TWILIO_TOKEN and TWILIO_WHATSAPP_FROM and to_phone):
+        return
+    try:
+        def _send():
+            from twilio.rest import Client
+            Client(TWILIO_SID, TWILIO_TOKEN).messages.create(
+                from_=f"whatsapp:{TWILIO_WHATSAPP_FROM}", to=f"whatsapp:{to_phone}", body=body)
+        await asyncio.to_thread(_send)
+    except Exception as e:
+        logger.error(f"whatsapp fail: {e}")
+
+def _fmt_date(d):
+    try:
+        return datetime.strptime(d, "%Y-%m-%d").strftime("%d/%m/%Y")
+    except Exception:
+        return d
+
+def booking_html(kind, name, salon_name, svc_name, bar_name, date, time):
+    title = "Agendamento confirmado" if kind == "confirm" else "Lembrete do seu horário"
+    intro = "Recebemos o seu agendamento com sucesso." if kind == "confirm" else "Seu horário está chegando. Contamos com a sua presença!"
+    return f"""
+    <table width="100%" cellpadding="0" cellspacing="0" style="background:#050505;padding:32px 0;font-family:Arial,sans-serif;">
+      <tr><td align="center">
+        <table width="480" cellpadding="0" cellspacing="0" style="background:#111;border:1px solid #262626;border-radius:6px;overflow:hidden;">
+          <tr><td style="padding:24px 28px;border-bottom:1px solid #262626;">
+            <span style="color:#D4AF37;font-size:20px;font-weight:bold;">{salon_name}</span>
+          </td></tr>
+          <tr><td style="padding:28px;">
+            <h1 style="color:#fafafa;font-size:22px;margin:0 0 8px;">{title}</h1>
+            <p style="color:#a1a1aa;font-size:14px;margin:0 0 20px;">Olá {name}, {intro}</p>
+            <table width="100%" cellpadding="8" cellspacing="0" style="color:#fafafa;font-size:14px;border-top:1px solid #262626;">
+              <tr><td style="color:#71717a;">Serviço</td><td align="right">{svc_name}</td></tr>
+              <tr><td style="color:#71717a;">Profissional</td><td align="right">{bar_name}</td></tr>
+              <tr><td style="color:#71717a;">Data</td><td align="right">{_fmt_date(date)}</td></tr>
+              <tr><td style="color:#71717a;">Horário</td><td align="right" style="color:#D4AF37;font-weight:bold;">{time}</td></tr>
+            </table>
+          </td></tr>
+          <tr><td style="padding:18px 28px;border-top:1px solid #262626;color:#52525b;font-size:12px;">
+            Este é um e-mail automático do {salon_name}.
+          </td></tr>
+        </table>
+      </td></tr>
+    </table>"""
+
+async def notify_booking(appt, kind="confirm"):
+    svc = await db.services.find_one({"service_id": appt["service_id"]}, {"_id": 0})
+    bar = await db.barbers.find_one({"barber_id": appt["barber_id"]}, {"_id": 0})
+    salon = await db.salons.find_one({"salon_id": appt.get("salon_id")}, {"_id": 0})
+    usr = await db.users.find_one({"user_id": appt["user_id"]}, {"_id": 0})
+    if not usr:
+        return
+    salon_name = salon["name"] if salon else "Salão"
+    svc_name = svc["name"] if svc else ""
+    bar_name = bar["name"] if bar else ""
+    html = booking_html(kind, usr["name"], salon_name, svc_name, bar_name, appt["date"], appt["time"])
+    subject = f"{salon_name} — " + ("Agendamento confirmado" if kind == "confirm" else "Lembrete do seu horário")
+    await send_email(usr["email"], subject, html)
+    phone = appt.get("phone") or usr.get("phone")
+    if phone:
+        pre = "Agendamento confirmado" if kind == "confirm" else "Lembrete"
+        await send_whatsapp(phone, f"{salon_name}: {pre}! {svc_name} com {bar_name} em {_fmt_date(appt['date'])} às {appt['time']}.")
+
+async def reminder_loop():
+    await asyncio.sleep(15)
+    while True:
+        try:
+            now = now_utc()
+            appts = await db.appointments.find(
+                {"status": {"$in": ["confirmado", "pendente"]}, "reminder_sent": {"$ne": True}},
+                {"_id": 0}).to_list(1000)
+            for a in appts:
+                try:
+                    dt = datetime.fromisoformat(f"{a['date']}T{a['time']}:00")
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                except Exception:
+                    continue
+                hours = (dt - now).total_seconds() / 3600.0
+                if 0 <= hours <= 24:
+                    await notify_booking(a, kind="reminder")
+                    await db.appointments.update_one({"appointment_id": a["appointment_id"]}, {"$set": {"reminder_sent": True}})
+        except Exception as e:
+            logger.error(f"reminder loop: {e}")
+        await asyncio.sleep(900)
 
 
 def now_utc():
@@ -66,6 +183,15 @@ class RegisterReq(BaseModel):
     email: EmailStr
     password: str
     role: str = "cliente"
+    salon_name: Optional[str] = None
+
+class SalonReq(BaseModel):
+    name: str
+    description: str = ""
+    logo: str = ""
+    cover: str = ""
+    phone: str = ""
+    address: str = ""
 
 class LoginReq(BaseModel):
     email: EmailStr
@@ -103,6 +229,7 @@ class AppointmentReq(BaseModel):
     barber_id: str
     date: str
     time: str
+    phone: str = ""
 
 class CheckoutReq(BaseModel):
     appointment_id: str
@@ -114,18 +241,30 @@ class StatusUpdate(BaseModel):
 
 def public_user(u):
     return {"user_id": u["user_id"], "name": u["name"], "email": u["email"],
-            "role": u["role"], "picture": u.get("picture", "")}
+            "role": u["role"], "picture": u.get("picture", ""),
+            "salon_id": u.get("salon_id"), "salon_slug": u.get("salon_slug")}
 
 
 @api.post("/auth/register")
 async def register(req: RegisterReq):
     if await db.users.find_one({"email": req.email.lower()}):
         raise HTTPException(400, "E-mail já cadastrado")
-    role = req.role if req.role in ("cliente", "barbeiro") else "cliente"
+    role_in = req.role if req.role in ("cliente", "barbeiro", "dono") else "cliente"
     uid = f"user_{uuid.uuid4().hex[:12]}"
     doc = {"user_id": uid, "name": req.name, "email": req.email.lower(),
-           "password_hash": pwd_ctx.hash(req.password), "role": role,
-           "picture": "", "created_at": now_utc().isoformat()}
+           "password_hash": pwd_ctx.hash(req.password),
+           "role": "admin" if role_in == "dono" else role_in,
+           "picture": "", "salon_id": None, "salon_slug": None,
+           "created_at": now_utc().isoformat()}
+    if role_in == "dono":
+        salon_id = f"sln_{uuid.uuid4().hex[:10]}"
+        slug = await unique_slug(req.salon_name or req.name)
+        await db.salons.insert_one({"salon_id": salon_id, "slug": slug,
+            "name": req.salon_name or f"Salão de {req.name}", "description": "",
+            "logo": "", "cover": "", "phone": "", "address": "",
+            "owner_user_id": uid, "created_at": now_utc().isoformat()})
+        doc["salon_id"] = salon_id
+        doc["salon_slug"] = slug
     await db.users.insert_one(doc)
     return {"token": make_token(uid), "user": public_user(doc)}
 
@@ -162,33 +301,57 @@ async def me(user=Depends(get_current_user)):
 
 
 @api.get("/services")
-async def list_services():
-    return await db.services.find({}, {"_id": 0}).to_list(500)
+async def list_services(salon_id: Optional[str] = None):
+    q = {"salon_id": salon_id} if salon_id else {}
+    return await db.services.find(q, {"_id": 0}).to_list(500)
 
 @api.post("/services")
 async def create_service(req: ServiceReq, user=Depends(require_role("admin"))):
     doc = req.model_dump()
     doc["service_id"] = f"svc_{uuid.uuid4().hex[:10]}"
+    doc["salon_id"] = user.get("salon_id")
     doc["created_at"] = now_utc().isoformat()
     await db.services.insert_one(doc)
     return {k: v for k, v in doc.items() if k != "_id"}
 
 @api.put("/services/{service_id}")
 async def update_service(service_id: str, req: ServiceReq, user=Depends(require_role("admin"))):
-    res = await db.services.update_one({"service_id": service_id}, {"$set": req.model_dump()})
-    if res.matched_count == 0:
+    existing = await db.services.find_one({"service_id": service_id}, {"_id": 0})
+    if not existing or existing.get("salon_id") != user.get("salon_id"):
         raise HTTPException(404, "Serviço não encontrado")
+    await db.services.update_one({"service_id": service_id}, {"$set": req.model_dump()})
     return await db.services.find_one({"service_id": service_id}, {"_id": 0})
 
 @api.delete("/services/{service_id}")
 async def delete_service(service_id: str, user=Depends(require_role("admin"))):
-    await db.services.delete_one({"service_id": service_id})
+    await db.services.delete_one({"service_id": service_id, "salon_id": user.get("salon_id")})
     return {"ok": True}
 
 
+@api.get("/salons")
+async def list_salons():
+    return await db.salons.find({}, {"_id": 0}).to_list(200)
+
+@api.put("/salons")
+async def update_my_salon(req: SalonReq, user=Depends(require_role("admin"))):
+    sid = user.get("salon_id")
+    if not sid:
+        raise HTTPException(404, "Salão não encontrado")
+    await db.salons.update_one({"salon_id": sid}, {"$set": req.model_dump()})
+    return await db.salons.find_one({"salon_id": sid}, {"_id": 0})
+
+@api.get("/salons/{slug}")
+async def get_salon(slug: str):
+    s = await db.salons.find_one({"slug": slug}, {"_id": 0})
+    if not s:
+        raise HTTPException(404, "Salão não encontrado")
+    return s
+
+
 @api.get("/barbers")
-async def list_barbers():
-    return await db.barbers.find({}, {"_id": 0}).to_list(500)
+async def list_barbers(salon_id: Optional[str] = None):
+    q = {"salon_id": salon_id} if salon_id else {}
+    return await db.barbers.find(q, {"_id": 0}).to_list(500)
 
 async def link_barber_user(doc):
     email = (doc.get("email") or "").lower()
@@ -214,6 +377,7 @@ async def get_barber(barber_id: str):
 async def create_barber(req: BarberReq, user=Depends(require_role("admin"))):
     doc = await link_barber_user(req.model_dump())
     doc["barber_id"] = f"bar_{uuid.uuid4().hex[:10]}"
+    doc["salon_id"] = user.get("salon_id")
     doc["review_count"] = 0
     doc["created_at"] = now_utc().isoformat()
     await db.barbers.insert_one(doc)
@@ -221,15 +385,16 @@ async def create_barber(req: BarberReq, user=Depends(require_role("admin"))):
 
 @api.put("/barbers/{barber_id}")
 async def update_barber(barber_id: str, req: BarberReq, user=Depends(require_role("admin"))):
-    payload = await link_barber_user(req.model_dump())
-    res = await db.barbers.update_one({"barber_id": barber_id}, {"$set": payload})
-    if res.matched_count == 0:
+    existing = await db.barbers.find_one({"barber_id": barber_id}, {"_id": 0})
+    if not existing or existing.get("salon_id") != user.get("salon_id"):
         raise HTTPException(404, "Barbeiro não encontrado")
+    payload = await link_barber_user(req.model_dump())
+    await db.barbers.update_one({"barber_id": barber_id}, {"$set": payload})
     return await db.barbers.find_one({"barber_id": barber_id}, {"_id": 0})
 
 @api.delete("/barbers/{barber_id}")
 async def delete_barber(barber_id: str, user=Depends(require_role("admin"))):
-    await db.barbers.delete_one({"barber_id": barber_id})
+    await db.barbers.delete_one({"barber_id": barber_id, "salon_id": user.get("salon_id")})
     return {"ok": True}
 
 
@@ -312,11 +477,13 @@ async def create_appointment(req: AppointmentReq, user=Depends(get_current_user)
     doc = {"appointment_id": f"apt_{uuid.uuid4().hex[:10]}",
            "user_id": user["user_id"], "user_name": user["name"],
            "service_id": req.service_id, "barber_id": req.barber_id,
+           "salon_id": bar.get("salon_id"), "phone": req.phone,
            "date": req.date, "time": req.time, "status": "pendente",
            "payment_status": "pending", "price": svc["price"],
-           "created_at": now_utc().isoformat()}
+           "reminder_sent": False, "created_at": now_utc().isoformat()}
     await db.appointments.insert_one(doc)
     doc.pop("_id", None)
+    asyncio.create_task(notify_booking(doc, kind="confirm"))
     return await enrich(doc)
 
 @api.get("/appointments")
@@ -438,11 +605,12 @@ async def stripe_webhook(request: Request):
 
 @api.get("/admin/stats")
 async def admin_stats(user=Depends(require_role("admin"))):
-    total = await db.appointments.count_documents({})
-    paid = await db.appointments.count_documents({"payment_status": "paid"})
-    barbers = await db.barbers.count_documents({})
-    services = await db.services.count_documents({})
-    revenue_docs = await db.payment_transactions.find({"payment_status": "paid"}, {"_id": 0, "amount": 1}).to_list(1000)
+    sid = user.get("salon_id")
+    total = await db.appointments.count_documents({"salon_id": sid})
+    paid = await db.appointments.count_documents({"salon_id": sid, "payment_status": "paid"})
+    barbers = await db.barbers.count_documents({"salon_id": sid})
+    services = await db.services.count_documents({"salon_id": sid})
+    revenue_docs = await db.payment_transactions.find({"salon_id": sid, "payment_status": "paid"}, {"_id": 0, "amount": 1}).to_list(1000)
     revenue = sum(d["amount"] for d in revenue_docs)
     return {"total_appointments": total, "paid_appointments": paid,
             "barbers": barbers, "services": services, "revenue": revenue}
@@ -460,11 +628,24 @@ app.add_middleware(CORSMiddleware, allow_credentials=True,
 
 @app.on_event("startup")
 async def seed():
-    if not await db.users.find_one({"email": "ocelio.bernardo@gmail.com"}):
-        await db.users.insert_one({"user_id": f"user_{uuid.uuid4().hex[:12]}",
-            "name": "Ocelio Bernardo", "email": "ocelio.bernardo@gmail.com",
-            "password_hash": pwd_ctx.hash("Admin@123"), "role": "admin",
-            "picture": "", "created_at": now_utc().isoformat()})
+    owner = await db.users.find_one({"email": "ocelio.bernardo@gmail.com"})
+    if not owner:
+        owner = {"user_id": f"user_{uuid.uuid4().hex[:12]}",
+                 "name": "Ocelio Bernardo", "email": "ocelio.bernardo@gmail.com",
+                 "password_hash": pwd_ctx.hash("Admin@123"), "role": "admin",
+                 "picture": "", "created_at": now_utc().isoformat()}
+        await db.users.insert_one(owner)
+    salon = await db.salons.find_one({"slug": "salao-noir"})
+    if not salon:
+        salon = {"salon_id": f"sln_{uuid.uuid4().hex[:10]}", "slug": "salao-noir",
+                 "name": "Salão Noir", "description": "A arte de se cuidar começa na cadeira certa.",
+                 "logo": "", "cover": "https://images.pexels.com/photos/17027433/pexels-photo-17027433.jpeg",
+                 "phone": "(11) 99999-0000", "address": "Rua da Navalha, 42",
+                 "owner_user_id": owner["user_id"], "created_at": now_utc().isoformat()}
+        await db.salons.insert_one(salon)
+    salon_id = salon["salon_id"]
+    await db.users.update_one({"email": "ocelio.bernardo@gmail.com"},
+        {"$set": {"salon_id": salon_id, "salon_slug": salon["slug"]}})
     if await db.services.count_documents({}) == 0:
         svcs = [
             {"name": "Corte Clássico", "description": "Corte na tesoura e máquina com acabamento na navalha.", "price": 50.0, "duration_min": 30, "category": "Cabelo", "image": "https://images.unsplash.com/photo-1647140655214-e4a2d914971f"},
@@ -474,6 +655,7 @@ async def seed():
         ]
         for s in svcs:
             s["service_id"] = f"svc_{uuid.uuid4().hex[:10]}"
+            s["salon_id"] = salon_id
             s["created_at"] = now_utc().isoformat()
         await db.services.insert_many(svcs)
     if await db.barbers.count_documents({}) == 0:
@@ -484,9 +666,14 @@ async def seed():
         ]
         for b in bars:
             b["barber_id"] = f"bar_{uuid.uuid4().hex[:10]}"
+            b["salon_id"] = salon_id
             b["review_count"] = 0
             b["created_at"] = now_utc().isoformat()
         await db.barbers.insert_many(bars)
+    await db.services.update_many({"salon_id": {"$exists": False}}, {"$set": {"salon_id": salon_id}})
+    await db.barbers.update_many({"salon_id": {"$exists": False}}, {"$set": {"salon_id": salon_id}})
+    await db.appointments.update_many({"salon_id": {"$exists": False}}, {"$set": {"salon_id": salon_id}})
+    asyncio.create_task(reminder_loop())
 
 @app.on_event("shutdown")
 async def shutdown_db_client():

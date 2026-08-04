@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useState, useEffect } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { useAuth } from "../context/AuthContext";
@@ -13,9 +13,14 @@ const dashPath = (role) => (role === "admin" ? "/admin" : role === "barbeiro" ? 
 export default function Auth() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [mode, setMode] = useState("login");
-  const [form, setForm] = useState({ name: "", email: "", password: "", role: "cliente" });
+  const [form, setForm] = useState({ name: "", email: "", password: "", role: "cliente", salon_name: "" });
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (params.get("dono")) { setMode("register"); setForm((f) => ({ ...f, role: "dono" })); }
+  }, [params]);
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
@@ -86,14 +91,21 @@ export default function Auth() {
           {mode === "register" && (
             <div>
               <Label className="text-xs text-zinc-400">Tipo de conta</Label>
-              <div className="grid grid-cols-2 gap-2 mt-1">
-                {["cliente", "barbeiro"].map((r) => (
+              <div className="grid grid-cols-3 gap-2 mt-1">
+                {[["cliente", "Cliente"], ["barbeiro", "Barbeiro"], ["dono", "Dono"]].map(([r, lbl]) => (
                   <button type="button" key={r} onClick={() => setForm({ ...form, role: r })} data-testid={`role-${r}`}
-                    className={`h-10 rounded-sm border text-sm capitalize transition-colors ${form.role === r ? "border-[#D4AF37] text-[#D4AF37] bg-[#D4AF37]/10" : "border-zinc-800 text-zinc-400 hover:border-zinc-600"}`}>
-                    {r}
+                    className={`h-10 rounded-sm border text-sm transition-colors ${form.role === r ? "border-[#D4AF37] text-[#D4AF37] bg-[#D4AF37]/10" : "border-zinc-800 text-zinc-400 hover:border-zinc-600"}`}>
+                    {lbl}
                   </button>
                 ))}
               </div>
+            </div>
+          )}
+          {mode === "register" && form.role === "dono" && (
+            <div>
+              <Label className="text-xs text-zinc-400">Nome do salão</Label>
+              <Input value={form.salon_name} onChange={set("salon_name")} required data-testid="auth-salon-name-input"
+                className="mt-1 bg-zinc-900 border-zinc-800 focus:border-[#D4AF37] h-11" placeholder="Ex.: Barbearia do João" />
             </div>
           )}
           <Button type="submit" disabled={busy} data-testid="auth-submit-btn"

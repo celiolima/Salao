@@ -20,9 +20,10 @@ export const Navbar = () => {
         </Link>
 
         <nav className="hidden md:flex items-center gap-8 text-sm text-zinc-400">
-          <Link to="/#servicos" className="hover:text-white transition-colors" data-testid="nav-services">Serviços</Link>
-          <Link to="/#barbeiros" className="hover:text-white transition-colors" data-testid="nav-barbers">Barbeiros</Link>
-          <Link to="/agendar" className="hover:text-white transition-colors" data-testid="nav-book">Agendar</Link>
+          <Link to="/" className="hover:text-white transition-colors" data-testid="nav-salons">Salões</Link>
+          {user?.role === "admin" && user?.salon_slug && (
+            <Link to={`/salao/${user.salon_slug}`} className="hover:text-white transition-colors" data-testid="nav-mysalon">Minha página</Link>
+          )}
         </nav>
 
         <div className="flex items-center gap-3">

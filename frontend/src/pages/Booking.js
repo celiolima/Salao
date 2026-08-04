@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import api, { brl } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { Navbar } from "../components/Navbar";
 import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
+import { Label } from "../components/ui/label";
 import { Calendar } from "../components/ui/calendar";
-import { Check, Clock, Star, ChevronRight, Loader2 } from "lucide-react";
+import { Check, Clock, Star, ChevronRight, Loader2, Scissors } from "lucide-react";
 
 const steps = ["Serviço", "Barbeiro", "Data & Hora", "Pagamento"];
 
@@ -19,20 +21,26 @@ const fmtDate = (d) => {
 };
 
 export default function Booking() {
+  const { slug } = useParams();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [salon, setSalon] = useState(null);
   const [step, setStep] = useState(0);
   const [services, setServices] = useState([]);
   const [barbers, setBarbers] = useState([]);
   const [sel, setSel] = useState({ service: null, barber: null, date: undefined, time: null });
+  const [phone, setPhone] = useState("");
   const [slots, setSlots] = useState([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api.get("/services").then((r) => setServices(r.data));
-    api.get("/barbers").then((r) => setBarbers(r.data));
-  }, []);
+    api.get(`/salons/${slug}`).then((r) => {
+      setSalon(r.data);
+      api.get("/services", { params: { salon_id: r.data.salon_id } }).then((x) => setServices(x.data));
+      api.get("/barbers", { params: { salon_id: r.data.salon_id } }).then((x) => setBarbers(x.data));
+    }).catch(() => toast.error("Salão não encontrado"));
+  }, [slug]);
 
   useEffect(() => {
     if (sel.barber && sel.date && sel.service) {
@@ -52,7 +60,7 @@ export default function Booking() {
     try {
       const { data: appt } = await api.post("/appointments", {
         service_id: sel.service.service_id, barber_id: sel.barber.barber_id,
-        date: fmtDate(sel.date), time: sel.time,
+        date: fmtDate(sel.date), time: sel.time, phone,
       });
       const { data } = await api.post("/payments/checkout", {
         appointment_id: appt.appointment_id, origin_url: window.location.origin,
@@ -68,7 +76,7 @@ export default function Booking() {
     <div className="min-h-screen bg-[#050505]">
       <Navbar />
       <div className="max-w-5xl mx-auto px-5 sm:px-8 pt-28 pb-20">
-        {/* Stepper */}
+        {salon && <p className="font-mono text-xs uppercase tracking-[0.3em] text-[#D4AF37] mb-6">{salon.name}</p>}
         <div className="flex items-center gap-2 mb-12 flex-wrap">
           {steps.map((label, i) => (
             <div key={label} className="flex items-center gap-2">
@@ -85,7 +93,6 @@ export default function Booking() {
 
         <AnimatePresence mode="wait">
           <motion.div key={step} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
-            {/* STEP 0: Service */}
             {step === 0 && (
               <div>
                 <h2 className="font-serif text-3xl mb-6">Escolha o serviço</h2>
@@ -94,7 +101,7 @@ export default function Booking() {
                     <button key={s.service_id} data-testid={`booking-service-${s.service_id}`}
                       onClick={() => { setSel({ ...sel, service: s }); next(); }}
                       className="flex items-center gap-4 p-4 border border-zinc-800 hover:border-[#D4AF37] rounded-sm text-left transition-colors group">
-                      <img src={s.image} alt={s.name} className="w-16 h-16 object-cover rounded-sm grayscale group-hover:grayscale-0 transition-all" />
+                      {s.image ? <img src={s.image} alt={s.name} className="w-16 h-16 object-cover rounded-sm grayscale group-hover:grayscale-0 transition-all" /> : <div className="w-16 h-16 bg-zinc-900 rounded-sm flex items-center justify-center"><Scissors className="w-5 h-5 text-zinc-700" /></div>}
                       <div className="flex-1">
                         <h3 className="font-serif text-lg">{s.name}</h3>
                         <p className="text-xs text-zinc-500 flex items-center gap-1"><Clock className="w-3 h-3" />{s.duration_min}min</p>
@@ -106,7 +113,6 @@ export default function Booking() {
               </div>
             )}
 
-            {/* STEP 1: Barber */}
             {step === 1 && (
               <div>
                 <h2 className="font-serif text-3xl mb-6">Escolha o barbeiro</h2>
@@ -115,7 +121,7 @@ export default function Booking() {
                     <button key={b.barber_id} data-testid={`booking-barber-${b.barber_id}`}
                       onClick={() => { setSel({ ...sel, barber: b, time: null }); next(); }}
                       className="border border-zinc-800 hover:border-[#D4AF37] rounded-sm overflow-hidden text-left transition-colors group">
-                      <img src={b.photo} alt={b.name} className="w-full h-40 object-cover group-hover:scale-105 transition-transform duration-500" />
+                      {b.photo ? <img src={b.photo} alt={b.name} className="w-full h-40 object-cover group-hover:scale-105 transition-transform duration-500" /> : <div className="w-full h-40 bg-zinc-900" />}
                       <div className="p-4">
                         <div className="flex items-center gap-1 text-xs text-[#D4AF37]"><Star className="w-3 h-3 fill-[#D4AF37]" />{b.rating}</div>
                         <h3 className="font-serif text-lg mt-1">{b.name}</h3>
@@ -127,7 +133,6 @@ export default function Booking() {
               </div>
             )}
 
-            {/* STEP 2: Date & Time */}
             {step === 2 && (
               <div>
                 <h2 className="font-serif text-3xl mb-6">Data & Horário</h2>
@@ -164,7 +169,6 @@ export default function Booking() {
               </div>
             )}
 
-            {/* STEP 3: Payment */}
             {step === 3 && (
               <div className="max-w-lg">
                 <h2 className="font-serif text-3xl mb-6">Confirmar & Pagar</h2>
@@ -177,6 +181,11 @@ export default function Booking() {
                     <span className="text-zinc-400">Total</span>
                     <span className="font-mono text-2xl text-[#D4AF37]">{brl(sel.service?.price)}</span>
                   </div>
+                </div>
+                <div className="mt-5">
+                  <Label className="text-xs text-zinc-400">WhatsApp para lembrete (opcional)</Label>
+                  <Input value={phone} onChange={(e) => setPhone(e.target.value)} data-testid="booking-phone"
+                    placeholder="+55 11 99999-0000" className="mt-1 bg-zinc-900 border-zinc-800 focus:border-[#D4AF37] h-11" />
                 </div>
                 <Button onClick={confirmAndPay} disabled={busy} data-testid="booking-pay-btn"
                   className="w-full mt-6 h-12 rounded-full bg-[#D4AF37] text-black hover:bg-[#FBE18D] font-semibold text-base">

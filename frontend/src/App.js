@@ -3,7 +3,8 @@ import React from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { Toaster } from "./components/ui/sonner";
 import { AuthProvider, useAuth } from "./context/AuthContext";
-import Landing from "./pages/Landing";
+import Home from "./pages/Home";
+import SalonPage from "./pages/SalonPage";
 import Auth from "./pages/Auth";
 import AuthCallback from "./pages/AuthCallback";
 import Booking from "./pages/Booking";
@@ -30,9 +31,11 @@ function AppRouter() {
   if (location.hash?.includes("session_id=")) return <AuthCallback />;
   return (
     <Routes>
-      <Route path="/" element={<Landing />} />
+      <Route path="/" element={<Home />} />
+      <Route path="/salao/:slug" element={<SalonPage />} />
       <Route path="/entrar" element={<Auth />} />
-      <Route path="/agendar" element={<Booking />} />
+      <Route path="/salao/:slug/agendar" element={<Booking />} />
+      <Route path="/agendar" element={<Navigate to="/salao/salao-noir/agendar" replace />} />
       <Route path="/painel" element={<Protected><Dashboard /></Protected>} />
       <Route path="/barbeiro" element={<Protected roles={["barbeiro", "admin"]}><BarberDashboard /></Protected>} />
       <Route path="/admin" element={<Protected roles={["admin"]}><AdminDashboard /></Protected>} />
